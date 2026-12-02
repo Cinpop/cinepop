@@ -1373,8 +1373,9 @@ storia, Moby Dick.<br><br>
 
 <script>
 
-// COLLEGAMENTO TRA RECENSIONI E FILM SU SUPABASE
+<script>
 
+// COLLEGAMENTO TRA RECENSIONI E FILM SU SUPABASE
 const FILM_IDS = {
   "rec-le-iene": 1,
   "rec-avvocato-del-diavolo": 2,
@@ -1395,44 +1396,70 @@ const FILM_IDS = {
   "rec-marty-supreme": 17
 };
 
+// CREA IL SELETTORE DELLE STELLE
+function creaSelettoreStelle(valore = 0, nome = 'voto') {
+  const picker = document.createElement('div');
+  picker.className = 'rating-picker';
+
+  for (let i = 5; i >= 1; i--) {
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = nome;
+    input.id = `${nome}-${i}`;
+    input.value = i;
+    input.checked = Number(valore) === i;
+
+    const label = document.createElement('label');
+    label.htmlFor = input.id;
+    label.textContent = '★';
+    label.title = `${i} stelle`;
+
+    picker.appendChild(input);
+    picker.appendChild(label);
+  }
+
+  return picker;
+}
+
+function leggiVoto(picker) {
+  const selezionato = picker.querySelector('input:checked');
+  return selezionato ? Number(selezionato.value) : 0;
+}
+
+function mostraStelle(voto) {
+  const numero = Number(voto) || 0;
+  return '★'.repeat(numero) + '☆'.repeat(5 - numero);
+}
 
 // CREA LA SEZIONE COMMENTI
-
 function creaCommenti(card, filmId) {
-
   const sezione = document.createElement('div');
-
   sezione.className = 'community-comments';
   sezione.dataset.filmId = filmId;
 
   sezione.innerHTML = `
     <h3>💬 Commenti della community</h3>
-
+    <div class="community-rating"></div>
     <div class="comment-list">
       <p class="comment-empty">Caricamento commenti...</p>
     </div>
-
     <div class="comment-form-area"></div>
-
     <div class="comment-status"></div>
   `;
 
   card.appendChild(sezione);
-
   caricaCommenti(filmId, sezione);
   aggiornaFormCommenti(filmId, sezione);
 }
 
-
-// CARICA I COMMENTI DAL DATABASE
-
+// CARICA COMMENTI E VALUTAZIONE MEDIA
 async function caricaCommenti(filmId, sezione) {
-
   const lista = sezione.querySelector('.comment-list');
+  const mediaBox = sezione.querySelector('.community-rating');
 
   const { data: commenti, error } = await supabaseClient
     .from('commenti')
-    .select('id, user_id, testo, created_at')
+    .select('id, user_id, testo, voto, created_at')
     .eq('film_id', String(filmId))
     .order('created_at', { ascending: false });
 
@@ -1441,6 +1468,26 @@ async function caricaCommenti(filmId, sezione) {
     console.error(error);
     return;
   }
+
+  const voti = commenti
+    .map(c => Number(c.voto))
+    .filter(v => v >= 1 && v <= 5);
+
+  const media = voti.length
+    ? voti.reduce((a, b) => a + b, 0) / voti.length
+    : 0;
+
+  mediaBox.replaceChildren();
+
+  const mediaTitolo = document.createElement('strong');
+  mediaTitolo.textContent = voti.length
+    ? `⭐ Valutazione community: ${media.toFixed(1).replace('.', ',')} / 5`
+    : '⭐ Nessuna valutazione ancora';
+
+  const conteggio = document.createElement('span');
+  conteggio.textContent = ` (${voti.length} ${voti.length === 1 ? 'voto' : 'voti'})`;
+
+  mediaBox.append(mediaTitolo, conteggio);
 
   lista.replaceChildren();
 
@@ -1452,27 +1499,22 @@ async function caricaCommenti(filmId, sezione) {
     return;
   }
 
-  // Recupera gli username degli autori
-
   const userIds = [...new Set(commenti.map(c => c.user_id))];
 
-  const { data: profili, error: erroreProfili } = await supabaseClient
+  const { data: profili } = await supabaseClient
     .from('profiles')
     .select('id, username')
     .in('id', userIds);
 
   const mappaProfili = {};
+  (profili || []).forEach(p => {
+    mappaProfili[p.id] = p.username;
+  });
 
-  if (!erroreProfili && profili) {
-    profili.forEach(p => {
-      mappaProfili[p.id] = p.username;
-    });
-  }
-
-  // Visualizza i commenti
+  const { data: { session } } = await supabaseClient.auth.getSession();
+  const mioId = session?.user?.id;
 
   commenti.forEach(commento => {
-
     const elemento = document.createElement('div');
     elemento.className = 'comment-item';
 
@@ -1480,44 +1522,154 @@ async function caricaCommenti(filmId, sezione) {
 
     const username = document.createElement('span');
     username.className = 'comment-user';
-    username.textContent =
-      mappaProfili[commento.user_id] || 'Utente';
+    username.textContent = mappaProfili[commento.user_id] || 'Utente';
 
     const data = document.createElement('span');
     data.className = 'comment-date';
+    data.textContent = new Date(commento.created_at).toLocaleDateString('it-IT');
 
-    data.textContent = new Date(commento.created_at)
-      .toLocaleDateString('it-IT');
+    intestazione.append(username, data);
+    elemento.appendChild(intestazione);
+
+    const stelle = document.createElement('div');
+    stelle.className = 'comment-stars';
+    stelle.textContent = mostraStelle(commento.voto);
+    elemento.appendChild(stelle);
 
     const testo = document.createElement('div');
     testo.className = 'comment-text';
     testo.textContent = commento.testo || '';
-
-    intestazione.appendChild(username);
-    intestazione.appendChild(data);
-
-    elemento.appendChild(intestazione);
     elemento.appendChild(testo);
 
+    // MODIFICA E CANCELLAZIONE: SOLO PROPRI COMMENTI
+    if (mioId && mioId === commento.user_id) {
+      const azioni = document.createElement('div');
+      azioni.className = 'comment-actions';
+
+      const modifica = document.createElement('button');
+      modifica.type = 'button';
+      modifica.textContent = 'Modifica';
+
+      const elimina = document.createElement('button');
+      elimina.type = 'button';
+      elimina.textContent = 'Elimina';
+
+      modifica.onclick = () => {
+        mostraModificaCommento(commento, elemento, filmId, sezione);
+      };
+
+      elimina.onclick = async () => {
+        if (!confirm('Vuoi davvero eliminare questo commento?')) return;
+
+        const { error } = await supabaseClient
+          .from('commenti')
+          .delete()
+          .eq('id', commento.id)
+          .eq('user_id', mioId);
+
+        if (error) {
+          console.error(error);
+          sezione.querySelector('.comment-status').textContent =
+            'Errore durante l’eliminazione.';
+          return;
+        }
+
+        sezione.querySelector('.comment-status').textContent =
+          'Commento eliminato.';
+        await caricaCommenti(filmId, sezione);
+      };
+
+      azioni.append(modifica, elimina);
+      elemento.appendChild(azioni);
+    }
+
     lista.appendChild(elemento);
-
   });
-
 }
 
+// MODIFICA UN COMMENTO ESISTENTE
+function mostraModificaCommento(commento, elemento, filmId, sezione) {
+  elemento.replaceChildren();
 
-// MOSTRA IL MODULO DI COMMENTO
+  const area = document.createElement('div');
+  area.className = 'comment-edit-area';
 
+  const picker = creaSelettoreStelle(commento.voto, `edit-${commento.id}`);
+
+  const textarea = document.createElement('textarea');
+  textarea.value = commento.testo || '';
+  textarea.maxLength = 1000;
+  textarea.required = true;
+  textarea.style.width = '100%';
+  textarea.style.minHeight = '80px';
+  textarea.style.boxSizing = 'border-box';
+
+  const salva = document.createElement('button');
+  salva.type = 'button';
+  salva.textContent = 'Salva modifiche';
+
+  const annulla = document.createElement('button');
+  annulla.type = 'button';
+  annulla.textContent = 'Annulla';
+  annulla.style.marginLeft = '10px';
+
+  annulla.onclick = () => caricaCommenti(filmId, sezione);
+
+  salva.onclick = async () => {
+    const testo = textarea.value.trim();
+    const voto = leggiVoto(picker);
+    const status = sezione.querySelector('.comment-status');
+
+    if (!testo) {
+      status.textContent = 'Inserisci un commento.';
+      return;
+    }
+
+    if (!voto) {
+      status.textContent = 'Seleziona una valutazione da 1 a 5 stelle.';
+      return;
+    }
+
+    salva.disabled = true;
+    salva.textContent = 'Salvataggio...';
+
+    const { data: { session } } = await supabaseClient.auth.getSession();
+
+    if (!session) {
+      status.textContent = 'Devi effettuare l’accesso.';
+      return;
+    }
+
+    const { error } = await supabaseClient
+      .from('commenti')
+      .update({ testo, voto })
+      .eq('id', commento.id)
+      .eq('user_id', session.user.id);
+
+    if (error) {
+      console.error(error);
+      status.textContent = 'Errore durante il salvataggio.';
+      salva.disabled = false;
+      salva.textContent = 'Salva modifiche';
+      return;
+    }
+
+    status.textContent = 'Commento aggiornato!';
+    await caricaCommenti(filmId, sezione);
+  };
+
+  area.append(picker, textarea, salva, annulla);
+  elemento.appendChild(area);
+}
+
+// MOSTRA IL MODULO PER PUBBLICARE UN COMMENTO
 async function aggiornaFormCommenti(filmId, sezione) {
-
   const area = sezione.querySelector('.comment-form-area');
   area.replaceChildren();
 
-  const { data: { session } } =
-    await supabaseClient.auth.getSession();
+  const { data: { session } } = await supabaseClient.auth.getSession();
 
   if (!session) {
-
     const messaggio = document.createElement('p');
     messaggio.textContent = 'Accedi per partecipare alla discussione.';
 
@@ -1526,16 +1678,17 @@ async function aggiornaFormCommenti(filmId, sezione) {
     pulsante.textContent = 'Accedi per commentare';
     pulsante.onclick = apriModaleAuth;
 
-    area.appendChild(messaggio);
-    area.appendChild(pulsante);
-
+    area.append(messaggio, pulsante);
     return;
   }
 
-  // Utente autenticato: mostra il modulo
-
   const form = document.createElement('form');
   form.className = 'comment-form';
+
+  const titolo = document.createElement('p');
+  titolo.textContent = 'La tua valutazione:';
+
+  const picker = creaSelettoreStelle(0, `nuovo-${filmId}`);
 
   const textarea = document.createElement('textarea');
   textarea.placeholder = 'Scrivi il tuo commento...';
@@ -1546,20 +1699,22 @@ async function aggiornaFormCommenti(filmId, sezione) {
   pulsante.type = 'submit';
   pulsante.textContent = 'Pubblica commento';
 
-  form.appendChild(textarea);
-  form.appendChild(pulsante);
+  form.append(titolo, picker, textarea, pulsante);
 
   form.onsubmit = async function(e) {
-
     e.preventDefault();
 
     const testo = textarea.value.trim();
+    const voto = leggiVoto(picker);
     const status = sezione.querySelector('.comment-status');
 
-    if (!testo) return;
+    if (!testo) {
+      status.textContent = 'Inserisci un commento.';
+      return;
+    }
 
-    if (testo.length > 1000) {
-      status.textContent = 'Massimo 1.000 caratteri.';
+    if (!voto) {
+      status.textContent = 'Seleziona una valutazione da 1 a 5 stelle.';
       return;
     }
 
@@ -1567,8 +1722,7 @@ async function aggiornaFormCommenti(filmId, sezione) {
     pulsante.textContent = 'Pubblicazione...';
     status.textContent = '';
 
-    const { data: { session } } =
-      await supabaseClient.auth.getSession();
+    const { data: { session } } = await supabaseClient.auth.getSession();
 
     if (!session) {
       status.textContent = 'Devi effettuare l’accesso.';
@@ -1582,31 +1736,58 @@ async function aggiornaFormCommenti(filmId, sezione) {
       .insert({
         film_id: String(filmId),
         user_id: session.user.id,
-        testo: testo
+        testo,
+        voto
       });
 
     if (error) {
-
-      status.textContent = 'Errore nella pubblicazione. Riprova.';
       console.error(error);
-
-    } else {
-
-      textarea.value = '';
-      status.textContent = 'Commento pubblicato!';
-
-      await caricaCommenti(filmId, sezione);
-
+      status.textContent = 'Errore nella pubblicazione. Riprova.';
+      pulsante.disabled = false;
+      pulsante.textContent = 'Pubblica commento';
+      return;
     }
+
+    textarea.value = '';
+    picker.querySelectorAll('input').forEach(input => input.checked = false);
+
+    status.textContent = 'Commento pubblicato!';
+    await caricaCommenti(filmId, sezione);
 
     pulsante.disabled = false;
     pulsante.textContent = 'Pubblica commento';
-
   };
 
   area.appendChild(form);
-
 }
+
+// INIZIALIZZA LE SEZIONI COMMENTI
+function inizializzaCommentiCommunity() {
+  document.querySelectorAll('#recensioni .card[id]').forEach(card => {
+    const filmId = FILM_IDS[card.id];
+
+    if (!filmId) return;
+    if (card.querySelector('.community-comments')) return;
+
+    creaCommenti(card, filmId);
+  });
+}
+
+// AGGIORNA IL MODULO DOPO LOGIN E LOGOUT
+supabaseClient.auth.onAuthStateChange(() => {
+  setTimeout(() => {
+    document.querySelectorAll('.community-comments').forEach(sezione => {
+      const filmId = Number(sezione.dataset.filmId);
+      aggiornaFormCommenti(filmId, sezione);
+      caricaCommenti(filmId, sezione);
+    });
+  }, 0);
+});
+
+// AVVIO
+inizializzaCommentiCommunity();
+
+</script>
 
 
 // INIZIALIZZA LE SEZIONI SULLE RECENSIONI
