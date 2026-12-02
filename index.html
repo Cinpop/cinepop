@@ -1861,6 +1861,21 @@ const titoli = {
 inizializzaCommentiCommunity();
  caricaClassificaCommunity();
 
+ // AGGIORNAMENTO AUTOMATICO CLASSIFICA
+supabaseClient
+    .channel('aggiornamenti-classifica')
+    .on(
+        'postgres_changes',
+        {
+            event: '*',
+            schema: 'public',
+            table: 'commenti'
+        },
+        () => {
+            caricaClassificaCommunity();
+        }
+    )
+    .subscribe();
 </script>
 
 
