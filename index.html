@@ -175,7 +175,88 @@
   font-weight: bold;
   color: var(--accent);
 }
+/* SEZIONE COMMENTI COMMUNITY */
 
+.community-comments {
+  padding: 20px;
+  margin-top: 15px;
+  border-top: 1px solid rgba(255,255,255,0.12);
+  background: #0b0b0b;
+}
+
+.community-comments h3 {
+  color: white;
+  font-size: 1.15rem;
+  margin-bottom: 15px;
+}
+
+.comment-item {
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+
+.comment-user {
+  color: #e50914;
+  font-weight: bold;
+  font-size: 0.9rem;
+}
+
+.comment-date {
+  color: #777;
+  font-size: 0.75rem;
+  margin-left: 8px;
+}
+
+.comment-text {
+  color: #ddd;
+  margin-top: 7px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-form textarea {
+  width: 100%;
+  min-height: 90px;
+  box-sizing: border-box;
+  padding: 12px;
+  margin-top: 10px;
+  background: #181818;
+  color: white;
+  border: 1px solid #444;
+  border-radius: 6px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.comment-form button,
+.comment-login-button {
+  background: #e50914;
+  color: white;
+  border: none;
+  border-radius: 5px;
+  padding: 10px 16px;
+  margin-top: 10px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.comment-form button:hover,
+.comment-login-button:hover {
+  background: #b80710;
+}
+
+.comment-status {
+  font-size: 0.85rem;
+  margin-top: 10px;
+  color: #aaa;
+}
+
+.comment-empty {
+  color: #888;
+  font-size: 0.9rem;
+  padding: 10px 0;
+}
   </style>
 </head>
 <body>
@@ -1183,13 +1264,18 @@ storia, Moby Dick.<br><br>
         erroreEl.textContent = 'Scegli un nome utente.';
         return;
       }
-      const { data, error } = await supabaseClient.auth.signUp({ email, password });
+      const { data, error } = await supabaseClient.auth.signUp({
+        email, password,
+        options: { data: { username } }
+      });
       if (error) { erroreEl.textContent = error.message; return; }
-      if (data.user) {
-        await supabaseClient.from('profiles').update({ username }).eq('id', data.user.id);
+      if (data.session) {
+        chiudiModaleAuth();
+        aggiornaStatoAuth();
+      } else {
+        erroreEl.style.color = '#4caf50';
+        erroreEl.textContent = 'Registrazione completata! Controlla l’email per confermare, poi accedi.';
       }
-      erroreEl.style.color = '#4caf50';
-      erroreEl.textContent = 'Registrazione completata! Ora accedi con email e password.';
     } else {
       const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
       if (error) { erroreEl.textContent = error.message; return; }
@@ -1220,6 +1306,286 @@ storia, Moby Dick.<br><br>
   aggiornaStatoAuth();
 </script>
 
+<script>
 
+// COLLEGAMENTO TRA RECENSIONI E FILM SU SUPABASE
+
+const FILM_IDS = {
+  "rec-le-iene": 1,
+  "rec-avvocato-del-diavolo": 2,
+  "rec-mullholland-drive": 3,
+  "rec-basic-instinct": 4,
+  "rec-will-hunting": 5,
+  "rec-forrest-gump": 6,
+  "rec-taxi-driver": 7,
+  "rec-dead-poets-society": 8,
+  "rec-perfetti-sconosciuti": 9,
+  "rec-heart-of-the-sea": 10,
+  "rec-tick-tick-boom": 11,
+  "rec-Catch-me-if-you-can": 12,
+  "rec-wake-up-dead-man": 13,
+  "rec-norimberga": 14,
+  "rec-sinners": 15,
+  "rec-la-grazia": 16,
+  "rec-marty-supreme": 17
+};
+
+
+// CREA LA SEZIONE COMMENTI
+
+function creaCommenti(card, filmId) {
+
+  const sezione = document.createElement('div');
+
+  sezione.className = 'community-comments';
+  sezione.dataset.filmId = filmId;
+
+  sezione.innerHTML = `
+    <h3>💬 Commenti della community</h3>
+
+    <div class="comment-list">
+      <p class="comment-empty">Caricamento commenti...</p>
+    </div>
+
+    <div class="comment-form-area"></div>
+
+    <div class="comment-status"></div>
+  `;
+
+  card.appendChild(sezione);
+
+  caricaCommenti(filmId, sezione);
+  aggiornaFormCommenti(filmId, sezione);
+}
+
+
+// CARICA I COMMENTI DAL DATABASE
+
+async function caricaCommenti(filmId, sezione) {
+
+  const lista = sezione.querySelector('.comment-list');
+
+  const { data: commenti, error } = await supabaseClient
+    .from('commenti')
+    .select('id, user_id, testo, created_at')
+    .eq('film_id', String(filmId))
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    lista.textContent = 'Impossibile caricare i commenti.';
+    console.error(error);
+    return;
+  }
+
+  lista.replaceChildren();
+
+  if (!commenti || commenti.length === 0) {
+    const vuoto = document.createElement('p');
+    vuoto.className = 'comment-empty';
+    vuoto.textContent = 'Ancora nessun commento. Sii il primo a commentare!';
+    lista.appendChild(vuoto);
+    return;
+  }
+
+  // Recupera gli username degli autori
+
+  const userIds = [...new Set(commenti.map(c => c.user_id))];
+
+  const { data: profili, error: erroreProfili } = await supabaseClient
+    .from('profiles')
+    .select('id, username')
+    .in('id', userIds);
+
+  const mappaProfili = {};
+
+  if (!erroreProfili && profili) {
+    profili.forEach(p => {
+      mappaProfili[p.id] = p.username;
+    });
+  }
+
+  // Visualizza i commenti
+
+  commenti.forEach(commento => {
+
+    const elemento = document.createElement('div');
+    elemento.className = 'comment-item';
+
+    const intestazione = document.createElement('div');
+
+    const username = document.createElement('span');
+    username.className = 'comment-user';
+    username.textContent =
+      mappaProfili[commento.user_id] || 'Utente';
+
+    const data = document.createElement('span');
+    data.className = 'comment-date';
+
+    data.textContent = new Date(commento.created_at)
+      .toLocaleDateString('it-IT');
+
+    const testo = document.createElement('div');
+    testo.className = 'comment-text';
+    testo.textContent = commento.testo || '';
+
+    intestazione.appendChild(username);
+    intestazione.appendChild(data);
+
+    elemento.appendChild(intestazione);
+    elemento.appendChild(testo);
+
+    lista.appendChild(elemento);
+
+  });
+
+}
+
+
+// MOSTRA IL MODULO DI COMMENTO
+
+async function aggiornaFormCommenti(filmId, sezione) {
+
+  const area = sezione.querySelector('.comment-form-area');
+  area.replaceChildren();
+
+  const { data: { session } } =
+    await supabaseClient.auth.getSession();
+
+  if (!session) {
+
+    const messaggio = document.createElement('p');
+    messaggio.textContent = 'Accedi per partecipare alla discussione.';
+
+    const pulsante = document.createElement('button');
+    pulsante.className = 'comment-login-button';
+    pulsante.textContent = 'Accedi per commentare';
+    pulsante.onclick = apriModaleAuth;
+
+    area.appendChild(messaggio);
+    area.appendChild(pulsante);
+
+    return;
+  }
+
+  // Utente autenticato: mostra il modulo
+
+  const form = document.createElement('form');
+  form.className = 'comment-form';
+
+  const textarea = document.createElement('textarea');
+  textarea.placeholder = 'Scrivi il tuo commento...';
+  textarea.maxLength = 1000;
+  textarea.required = true;
+
+  const pulsante = document.createElement('button');
+  pulsante.type = 'submit';
+  pulsante.textContent = 'Pubblica commento';
+
+  form.appendChild(textarea);
+  form.appendChild(pulsante);
+
+  form.onsubmit = async function(e) {
+
+    e.preventDefault();
+
+    const testo = textarea.value.trim();
+    const status = sezione.querySelector('.comment-status');
+
+    if (!testo) return;
+
+    if (testo.length > 1000) {
+      status.textContent = 'Massimo 1.000 caratteri.';
+      return;
+    }
+
+    pulsante.disabled = true;
+    pulsante.textContent = 'Pubblicazione...';
+    status.textContent = '';
+
+    const { data: { session } } =
+      await supabaseClient.auth.getSession();
+
+    if (!session) {
+      status.textContent = 'Devi effettuare l’accesso.';
+      pulsante.disabled = false;
+      pulsante.textContent = 'Pubblica commento';
+      return;
+    }
+
+    const { error } = await supabaseClient
+      .from('commenti')
+      .insert({
+        film_id: String(filmId),
+        user_id: session.user.id,
+        testo: testo
+      });
+
+    if (error) {
+
+      status.textContent = 'Errore nella pubblicazione. Riprova.';
+      console.error(error);
+
+    } else {
+
+      textarea.value = '';
+      status.textContent = 'Commento pubblicato!';
+
+      await caricaCommenti(filmId, sezione);
+
+    }
+
+    pulsante.disabled = false;
+    pulsante.textContent = 'Pubblica commento';
+
+  };
+
+  area.appendChild(form);
+
+}
+
+
+// INIZIALIZZA LE SEZIONI SULLE RECENSIONI
+
+function inizializzaCommentiCommunity() {
+
+  document.querySelectorAll('#recensioni .card[id]').forEach(card => {
+
+    const filmId = FILM_IDS[card.id];
+
+    if (!filmId) return;
+
+    if (card.querySelector('.community-comments')) return;
+
+    creaCommenti(card, filmId);
+
+  });
+
+}
+
+
+// AGGIORNA IL MODULO DOPO LOGIN E LOGOUT
+
+supabaseClient.auth.onAuthStateChange(() => {
+
+  setTimeout(() => {
+
+    document.querySelectorAll('.community-comments').forEach(sezione => {
+
+      const filmId = Number(sezione.dataset.filmId);
+
+      aggiornaFormCommenti(filmId, sezione);
+
+    });
+
+  }, 0);
+
+});
+
+
+// AVVIO
+
+inizializzaCommentiCommunity();
+
+</script>
 </body>
 </html>
