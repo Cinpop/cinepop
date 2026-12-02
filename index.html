@@ -1401,39 +1401,48 @@ const FILM_IDS = {
   "rec-marty-supreme": 17
 };
 
-// CREA IL SELETTORE DELLE STELLE
+// CREA IL SELETTORE DEI VOTI DA 1 A 10
 function creaSelettoreStelle(valore = 0, nome = 'voto') {
   const picker = document.createElement('div');
   picker.className = 'rating-picker';
 
-  for (let i = 5; i >= 1; i--) {
-    const input = document.createElement('input');
-    input.type = 'radio';
-    input.name = nome;
-    input.id = `${nome}-${i}`;
-    input.value = i;
-    input.checked = Number(valore) === i;
+  const select = document.createElement('select');
+  select.name = nome;
+  select.className = 'rating-select';
 
-    const label = document.createElement('label');
-    label.htmlFor = input.id;
-    label.textContent = '★';
-    label.title = `${i} stelle`;
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'Seleziona un voto';
+  select.appendChild(placeholder);
 
-    picker.appendChild(input);
-    picker.appendChild(label);
+  for (let i = 20; i >= 2; i--) {
+    const voto = i / 2;
+    const option = document.createElement('option');
+
+    option.value = voto;
+    option.textContent = `${voto.toLocaleString('it-IT')}/10`;
+    option.selected = Number(valore) === voto;
+
+    select.appendChild(option);
   }
 
+  picker.appendChild(select);
   return picker;
 }
 
 function leggiVoto(picker) {
-  const selezionato = picker.querySelector('input:checked');
-  return selezionato ? Number(selezionato.value) : 0;
+  const selezionato = picker.querySelector('select');
+  return selezionato && selezionato.value
+    ? Number(selezionato.value)
+    : 0;
 }
 
 function mostraStelle(voto) {
   const numero = Number(voto) || 0;
-  return '★'.repeat(numero) + '☆'.repeat(5 - numero);
+
+  if (numero < 1 || numero > 10) return 'Nessun voto';
+
+  return `⭐ ${numero.toLocaleString('it-IT')}/10`;
 }
 
 // CREA LA SEZIONE COMMENTI
@@ -1476,7 +1485,7 @@ async function caricaCommenti(filmId, sezione) {
 
   const voti = commenti
     .map(c => Number(c.voto))
-    .filter(v => v >= 1 && v <= 5);
+    .filter(v => v >= 1 && v <= 10);
 
   const media = voti.length
     ? voti.reduce((a, b) => a + b, 0) / voti.length
@@ -1486,7 +1495,7 @@ async function caricaCommenti(filmId, sezione) {
 
   const mediaTitolo = document.createElement('strong');
   mediaTitolo.textContent = voti.length
-    ? `⭐ Valutazione community: ${media.toFixed(1).replace('.', ',')} / 5`
+    ? `⭐ Valutazione community: ${media.toFixed(1).replace('.', ',')} / 10`
     : '⭐ Nessuna valutazione ancora';
 
   const conteggio = document.createElement('span');
@@ -1631,7 +1640,7 @@ function mostraModificaCommento(commento, elemento, filmId, sezione) {
     }
 
     if (!voto) {
-      status.textContent = 'Seleziona una valutazione da 1 a 5 stelle.';
+      status.textContent = 'Seleziona una valutazione da 1 a 10.';
       return;
     }
 
@@ -1719,7 +1728,7 @@ async function aggiornaFormCommenti(filmId, sezione) {
     }
 
     if (!voto) {
-      status.textContent = 'Seleziona una valutazione da 1 a 5 stelle.';
+      status.textContent = 'Seleziona una valutazione da 1 a 10.';
       return;
     }
 
@@ -1851,7 +1860,7 @@ const titoli = {
         ? classifica.map((film, indice) => `
             <li>
                 <strong>${indice + 1}. ${film.titolo}</strong>
-                — ⭐ ${film.media.toFixed(1)}/5
+                — ⭐ ${film.media.toFixed(1).replace('.', ',')}/10
                 <small>(${film.voti} voti)</small>
             </li>
         `).join('')
