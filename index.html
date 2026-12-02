@@ -1836,19 +1836,20 @@ const titoli = {
         return;
     }
 
-    const risultati = {};
+const risultati = {};
 
-    data.forEach(commento => {
-        const id = commento.film_id;
-        if (!titoli[id]) return;
+data.forEach(commento => {
+    const id = String(commento.film_id);
 
-        if (!risultati[id]) {
-            risultati[id] = { totale: 0, voti: 0 };
-        }
+    if (!titoli[id]) return;
 
-        risultati[id].totale += Number(commento.voto);
-        risultati[id].voti++;
-    });
+    if (!risultati[id]) {
+        risultati[id] = { totale: 0, voti: 0 };
+    }
+
+    risultati[id].totale += Number(commento.voto);
+    risultati[id].voti++;
+});
 
     const classifica = Object.entries(risultati)
         .map(([id, dati]) => ({
