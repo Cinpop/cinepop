@@ -1804,24 +1804,26 @@ async function caricaClassificaCommunity() {
     if (!lista) return;
 
 const titoli = {
-    'rec-le-iene': 'Le Iene',
-    'rec-avvocato-del-diavolo': "L'avvocato del diavolo",
-    'rec-mullholland-drive': 'Mulholland Drive',
-    'rec-basic-instinct': 'Basic Instinct',
-    'rec-will-hunting': 'Will Hunting',
-    'rec-forrest-gump': 'Forrest Gump',
-    'rec-taxi-driver': 'Taxi Driver',
-    'rec-dead-poets-society': "L'attimo fuggente",
-    'rec-perfetti-sconosciuti': 'Perfetti sconosciuti',
-    'rec-heart-of-the-sea': 'Heart of the Sea',
-    'rec-tick-tick-boom': 'Tick, Tick... Boom!',
-    'rec-Catch-me-if-you-can': 'Prova a prendermi',
-    'rec-wake-up-dead-man': 'Wake Up Dead Man',
-    'rec-norimberga': 'Norimberga',
-    'rec-sinners': 'Sinners',
-    'rec-la-grazia': 'La Grazia',
-    'rec-marty-supreme': 'Marty Supreme'
+    '1': 'Le Iene',
+    '2': "L'avvocato del diavolo",
+    '3': 'Mulholland Drive',
+    '4': 'Basic Instinct',
+    '5': 'Will Hunting',
+    '6': 'Forrest Gump',
+    '7': 'Taxi Driver',
+    '8': "L'attimo fuggente",
+    '9': 'Perfetti sconosciuti',
+    '10': 'Heart of the Sea',
+    '11': 'Tick, Tick... Boom!',
+    '12': 'Prova a prendermi',
+    '13': 'Wake Up Dead Man',
+    '14': 'Norimberga',
+    '15': 'Sinners',
+    '16': 'La Grazia',
+    '17': 'Marty Supreme'
 };
+
+ const id = String(commento.film_id);
 
     const { data, error } = await supabaseClient
         .from('commenti')
